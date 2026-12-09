@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CS2Opt · CS2 配置云端</title>
+<style>
+  :root{
+    --bg:#0e1015; --bg2:#13161d; --card:#181b23; --card2:#1e222c; --line:#272c38;
+    --fg:#e8eaf0; --dim:#8b93a7; --dim2:#5c6478;
+    --blue:#3b82f6; --blue-d:#2563eb; --gold:#f0a830; --ok:#4ade80; --bad:#f87171;
+    --r:14px; --r-sm:9px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:14px/1.6 "Segoe UI","Microsoft YaHei",-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+  button{font-family:inherit}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#2a3040;border-radius:99px;border:3px solid var(--bg)}
+  ::-webkit-scrollbar-thumb:hover{background:#39415a}
+
+  /* ══════════ 登录门 ══════════ */
+  #gate{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(900px 520px at 50% -12%, #17253f 0%, #0e1015 62%);padding:24px}
+  #gate.off{display:none}
+  .gate-card{width:100%;max-width:384px;background:var(--card);border:1px solid var(--line);
+    border-radius:18px;padding:34px 28px;box-shadow:0 28px 70px rgba(0,0,0,.5)}
+  .brand{display:flex;align-items:center;gap:11px}
+  .logo{width:38px;height:38px;border-radius:11px;flex:0 0 auto;
+    background:linear-gradient(135deg,var(--gold),#d97e14);display:flex;align-items:center;
+    justify-content:center;font-weight:800;font-size:16px;color:#1a1204;letter-spacing:-.5px}
+  .brand h1{font-size:16px;margin:0}
+  .brand p{margin:1px 0 0;font-size:12px;color:var(--dim)}
+  .gate-card .brand{margin-bottom:26px}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:12px;color:var(--dim);margin-bottom:6px}
+  input[type=text],input[type=email],input[type=password]{width:100%;background:var(--bg2);
+    border:1px solid var(--line);color:var(--fg);border-radius:var(--r-sm);padding:10px 12px;
+    font-size:14px;outline:none;transition:border-color .15s,box-shadow .15s}
+  input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(59,130,246,.14)}
+  input::placeholder{color:var(--dim2)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--card2);
+    color:var(--fg);border:1px solid var(--line);border-radius:var(--r-sm);padding:9px 15px;
+    font-size:13.5px;cursor:pointer;transition:background .15s,border-color .15s;white-space:nowrap}
+  .btn:hover:not(:disabled){background:#252b38}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .btn.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+  .btn.pri:hover:not(:disabled){background:var(--blue-d)}
+  .btn.danger{color:var(--bad);border-color:#40282c}
+  .btn.danger:hover:not(:disabled){background:#2a1c20}
+  .btn.wide{width:100%;padding:11px}
+  .btn.sm{padding:5px 11px;font-size:12.5px}
+  .msg{font-size:12.5px;min-height:18px;margin-top:10px;color:var(--dim)}
+  .msg.bad{color:var(--bad)} .msg.ok{color:var(--ok)}
+  .gate-foot{margin-top:18px;font-size:11.5px;color:var(--dim2);text-align:center;line-height:1.75}
+
+  /* ══════════ 顶栏 ══════════ */
+  .top{height:58px;display:flex;align-items:center;gap:16px;padding:0 20px;
+    border-bottom:1px solid var(--line);background:rgba(14,16,21,.88);
+    backdrop-filter:blur(12px);position:sticky;top:0;z-index:30}
+  .top .logo{width:29px;height:29px;border-radius:9px;font-size:13px}
+  .top .brand h1{font-size:14px}
+  .nav{display:flex;gap:4px}
+  .nav button{background:none;border:0;color:var(--dim);padding:7px 14px;border-radius:var(--r-sm);
+    font-size:13.5px;cursor:pointer;transition:background .15s,color .15s}
+  .nav button:hover{background:#1a1e28;color:var(--fg)}
+  .nav button.on{background:#1f2531;color:var(--fg);font-weight:600;box-shadow:inset 0 0 0 1px #2c3444}
+  .who{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--dim)}
+  .avatar{width:26px;height:26px;border-radius:50%;border:1px solid #313a4d;
+    background:linear-gradient(135deg,#2b3648,#1d2432);display:flex;align-items:center;
+    justify-content:center;font-size:11px;color:var(--gold);font-weight:700;text-transform:uppercase}
+
+  /* ══════════ 视图容器 ══════════ */
+  .view{display:none}
+  .view.on{display:block}
+  #v-players.on{display:flex;flex-direction:column;height:calc(100vh - 58px)}
+  body[data-v=players]{overflow:hidden}
+
+  /* ══════════ 选手工具条 ══════════ */
+  .toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;
+    padding:14px 20px;border-bottom:1px solid var(--line);background:var(--bg2)}
+  .srch{position:relative;flex:1;min-width:220px;max-width:420px}
+  .srch svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);opacity:.4}
+  .srch input{padding-left:34px;background:#0f1218}
+  .seg{display:flex;background:#0f1218;border:1px solid var(--line);border-radius:99px;padding:3px}
+  .seg button{background:none;border:0;color:var(--dim);padding:5px 15px;border-radius:99px;
+    font-size:12.5px;cursor:pointer;transition:background .15s,color .15s}
+  .seg button.on{background:var(--blue);color:#fff;font-weight:600}
+  .count{margin-left:auto;font-size:12px;color:var(--dim2)}
+
+  /* ══════════ 卡片网格 ══════════ */
+  .gridwrap{flex:1;min-height:0;overflow-y:auto;padding:18px 20px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
+  .pcard{
+    position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+    padding:20px 12px 14px;text-align:center;cursor:pointer;
+    transition:transform .14s,border-color .14s,background .14s;
+  }
+  .pcard:hover{transform:translateY(-3px);border-color:#3a4459;background:var(--card2)}
+  .ava{width:84px;height:84px;margin:0 auto 12px;border-radius:50%;overflow:hidden;
+    background:radial-gradient(circle at 50% 30%, #2a3142 0%, #1d2230 100%);
+    display:flex;align-items:center;justify-content:center;border:2px solid #232936}
+  .ava img{width:100%;height:100%;object-fit:cover;display:block}
+  .ava .ini{font-size:26px;color:#4d556b;font-weight:700}
+  .pname{font-size:14px;font-weight:700;letter-spacing:.1px;line-height:1.35;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pname .flag{margin-left:3px;font-size:12px}
+  .pteam{font-size:11.5px;color:var(--dim);margin-top:2px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .star{position:absolute;top:8px;right:9px;background:none;border:0;color:#3c4459;
+    font-size:15px;cursor:pointer;padding:3px;line-height:1;transition:color .15s,transform .15s}
+  .star:hover{color:var(--gold);transform:scale(1.15)}
+  .star.on{color:var(--gold)}
+
+  .pager{display:flex;align-items:center;gap:10px;padding:14px 20px;border-top:1px solid var(--line);
+    background:var(--bg2)}
+  .pager .pg{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .pager .txt{font-size:12.5px;color:var(--dim)}
+  .pager .txt b{color:var(--fg);font-weight:600}
+  .emptygrid{grid-column:1/-1;text-align:center;color:var(--dim2);padding:70px 0;font-size:13.5px}
+
+  /* ══════════ 详情弹窗 ══════════ */
+  .sheet{position:fixed;inset:0;z-index:80;background:rgba(5,7,10,.72);backdrop-filter:blur(3px);
+    display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:34px 20px 60px}
+  .sheet.on{display:flex}
+  .sheet-card{width:100%;max-width:860px;background:var(--card);border:1px solid var(--line);
+    border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.6);animation:pop .16s ease-out}
+  @keyframes pop{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:none}}
+  .sheet-head{display:flex;align-items:flex-start;gap:14px;padding:20px 24px 14px;border-bottom:1px solid var(--line)}
+  .sheet-head .x{margin-left:auto;background:none;border:0;color:var(--dim);font-size:20px;
+    cursor:pointer;line-height:1;padding:4px 8px;border-radius:8px}
+  .sheet-head .x:hover{background:#242a36;color:var(--fg)}
+  .sheet-head h2{margin:0;font-size:19px;display:flex;align-items:center;gap:7px}
+  .sheet-head .sub{color:var(--dim);font-size:12.5px;margin-top:3px}
+  .sheet-body{padding:18px 24px 26px}
+  .sec{margin-bottom:22px}
+  .sec h3{font-size:14px;margin:0 0 12px;font-weight:700;letter-spacing:.2px;
+    display:flex;align-items:center;gap:8px}
+  .sec h3 .hintml{margin-left:auto;font-weight:400;font-size:11.5px;color:var(--dim2)}
+  .xhrow{display:flex;gap:18px;align-items:center;margin-bottom:16px}
+  .xhbox{width:110px;height:110px;flex:0 0 auto;border-radius:var(--r);background:#080a0e;
+    border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
+    background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);
+    background-size:18px 18px}
+  .xhnote{font-size:12.5px;color:var(--dim);line-height:1.8}
+  .facts{display:grid;grid-template-columns:repeat(4,1fr);gap:15px 14px}
+  .fact label{display:block;font-size:11px;color:var(--dim2);margin-bottom:2px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fact b{font-size:14px;font-weight:600;letter-spacing:.1px}
+  .codebox{display:flex;align-items:center;gap:10px;background:#0b0e13;border:1px solid var(--line);
+    border-radius:var(--r-sm);padding:9px 10px 9px 14px;margin-top:14px}
+  .codebox code{flex:1;font:12.5px/1.5 Consolas,monospace;color:#b9c4d8;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .codebox.full code{white-space:normal;word-break:break-all}
+  .tip{background:#161b24;border-left:3px solid var(--gold);border-radius:0 var(--r-sm) var(--r-sm) 0;
+    padding:9px 13px;color:#b9c1d1;font-size:12.5px;margin-top:14px;line-height:1.75}
+  .tip.warn{border-left-color:var(--bad)}
+  .tip code{background:#0a0c10;padding:1px 5px;border-radius:4px;font-size:11.5px;color:#e2c08a}
+  pre{background:#0b0e13;border:1px solid var(--line);border-radius:var(--r-sm);padding:12px 14px;
+    font:12.5px/1.7 Consolas,monospace;white-space:pre;overflow:auto;max-height:260px;margin:12px 0 0;color:#c9d1e0}
+
+  /* ══════════ 730 ══════════ */
+  .pane730{max-width:960px;margin:0 auto;padding:24px 20px 70px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+    padding:18px 20px;margin-bottom:14px}
+  .card h2{font-size:14px;margin:0 0 4px;display:flex;align-items:center;gap:9px}
+  .n{background:#242a36;color:var(--gold);width:21px;height:21px;border-radius:50%;
+    display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700;flex:0 0 auto}
+  .card .sub{color:var(--dim);font-size:12.5px;margin:0 0 12px}
+  .row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+  .row input{flex:1;min-width:200px}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+  th{color:var(--dim);font-weight:500;font-size:11.5px;text-transform:uppercase;letter-spacing:.5px;
+    text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+  td{padding:9px 8px;border-bottom:1px solid #1c2029;vertical-align:middle}
+  tbody tr:hover{background:#1a1e27}
+  td.note{font-weight:600}
+  td.ver,td.time{color:var(--dim);font-family:Consolas,monospace;font-size:12px}
+  td.act{text-align:right;white-space:nowrap}
+  .lock{color:var(--dim2);font-size:13px;padding:16px 0;text-align:center}
+  .chk{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--dim);cursor:pointer;user-select:none}
+  .chk input{width:auto;margin:0}
+
+  .toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(20px);
+    background:#1e2635;border:1px solid #2f3a52;color:var(--fg);padding:10px 18px;border-radius:99px;
+    font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:200;
+    box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.bad{border-color:#4a2b2b;color:#fca5a5}
+
+  @media (max-width:760px){
+    #v-players.on{height:auto}
+    body[data-v=players]{overflow:auto}
+    .facts{grid-template-columns:repeat(2,1fr)}
+    .xhrow{flex-direction:column;align-items:flex-start}
+    .nav{margin-left:0}
+    .top{padding:0 12px;gap:10px}
+    .who span{display:none}
+    .toolbar{padding:12px}
+    .gridwrap{height:auto;padding:14px}
+    body[data-v=players]{overflow:auto}
+    .grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+    .ava{width:66px;height:66px}
+  }
+</style>
+</head>
+<body data-v="players">
+
+<!-- ══════════ 登录门 ══════════ -->
+<div id="gate">
+  <div class="gate-card">
+    <div class="brand">
+      <div class="logo">C2</div>
+      <div>
+        <h1>CS2Opt</h1>
+        <p>CS2 配置云端 · 选手参数 / 730 备份</p>
+      </div>
+    </div>
+    <div class="field"><label>邮箱</label>
+      <input id="gEmail" type="email" placeholder="you@example.com" autocomplete="username"></div>
+    <div class="field"><label>密码</label>
+      <input id="gPass" type="password" placeholder="••••••••" autocomplete="current-password"></div>
+    <button class="btn pri wide" id="gLogin">登录</button>
+    <div class="msg" id="gMsg"></div>
+    <div class="gate-foot">登录后只能看到自己上传的 730 配置<br>选手库为公开数据，登录即可浏览</div>
+  </div>
+</div>
+
+<!-- ══════════ 主界面 ══════════ -->
+<header class="top">
+  <div class="brand"><div class="logo">C2</div><h1>CS2Opt</h1></div>
+  <nav class="nav">
+    <button data-view="players" class="on">职业选手</button>
+    <button data-view="p730">我的 730</button>
+  </nav>
+  <div class="who">
+    <div class="avatar" id="uAv">?</div>
+    <span id="uEmail"></span>
+    <button class="btn sm" id="btnOut">退出</button>
+  </div>
+</header>
+
+<main>
+  <!-- ── 选手 ── -->
+  <section class="view on" id="v-players">
+    <div class="toolbar">
+      <div class="srch">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="q" type="text" placeholder="搜索选手名或战队，如 donk / Spirit" autocomplete="off">
+      </div>
+      <div class="seg">
+        <button id="tabAll" class="on">全部</button>
+        <button id="tabFav">收藏</button>
+      </div>
+      <span class="count" id="countMsg"></span>
+    </div>
+    <div class="gridwrap">
+      <div class="grid" id="grid"></div>
+    </div>
+    <div class="pager">
+      <span class="txt" id="pageTxt"></span>
+      <div class="pg">
+        <button class="btn sm" id="prev">上一页</button>
+        <button class="btn sm" id="next">下一页</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 730 ── -->
+  <section class="view" id="v-p730">
+    <div class="pane730">
+      <div class="card">
+        <h2><span class="n">1</span>上传 730 到云端</h2>
+        <p class="sub">上传会跳过 ugc 工坊缓存；单文件超过 64 MB 也会跳过。同备注 = 同一版本，会覆盖。</p>
+        <div class="row">
+          <input id="note" type="text" placeholder="备注（可选，比如：打天梯用 / 1280x960）">
+          <button class="btn pri" id="btnUp">上传 730 到云端</button>
+        </div>
+        <pre id="upLog" hidden></pre>
+        <div class="tip">选的是 <code>userdata\&lt;账号ID&gt;\730</code> 这一层文件夹。</div>
+      </div>
+      <div class="card">
+        <h2><span class="n">2</span>云端 730 版本</h2>
+        <p class="sub">每次上传存一个带时间戳的版本；点某行的「下载」就用它覆盖本地 730（覆盖前自动备份，要求 CS2 已退出）</p>
+        <div class="row">
+          <button class="btn sm" id="btnList">刷新列表</button>
+          <label class="chk"><input type="checkbox" id="clean">下载时先清空（保留 ugc 缓存）</label>
+          <span style="margin-left:auto;color:var(--dim2);font-size:12px" id="packsCount"></span>
+        </div>
+        <div id="packs"><div class="lock">加载中…</div></div>
+        <pre id="downLog" hidden></pre>
+        <div class="tip warn">覆盖前请<b>完全退出 CS2 和 Steam</b>。网页没法检测游戏是否在运行。被覆盖的原文件会备份到 730 目录下的 <code>cs2opt_backup_时间戳</code>。</div>
+      </div>
+      <div class="card">
+        <h2>环境检查</h2>
+        <div id="env" style="color:var(--dim);font-size:12.5px"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ══════════ 详情弹窗 ══════════ -->
+<div class="sheet" id="sheet">
+  <div class="sheet-card">
+    <div class="sheet-head">
+      <div>
+        <h2 id="sName"></h2>
+        <div class="sub" id="sSub"></div>
+      </div>
+      <button class="x" id="sClose">×</button>
+    </div>
+    <div class="sheet-body" id="sBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script>
+/* ═══════════ 常量 ═══════════ */
+const SUPA = 'https://zbbrkbngsvfzpjmaoaky.supabase.co';
+const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpiYnJrYm5nc3ZmenBqbWFvYWt5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0MjI0NDMsImV4cCI6MjExMTk5ODQ0M30.L6wfFpmTJ2EPGDSFOXcFMvTaYiT7zh6wPqAuBq68dP8';
+const PUB_MODULUS = '6Fy9/ImacIr+aZ2pB1z1muUU7hMI5weBUQkPzRuuIXCMj/dz/gYlv22Gcq5OQC+wk+Rvxuy0uhuA1XPMh06CGQCIut+CmkMHs7aa540QlsRb37Ud9WObi8SDp7qZpKllxWT8C4LFIjZM48aheyT+2XiAZBt8WRmFeTQtKHnyvgpYgLXVI8nl3U/9V6eFk/P+Z9P+FDNRADg7b8DNqv53OCMz+4Ff3JFSyTGVhLBWCgWmfXuxIN65YjM3Bv2wAKlBcAUugcqXLF4xM5KEW/Pu+q2VfE1sYBC5JAbkAE4Dk9b/8SATLsQV+6pcixduVanZZyYIfy5VjceX5bMFReYBYQ==';
+
+const PAGE_ROWS = 3;          // 一页固定 3 行，每页数量 = 当前列数 × 3
+const SORT = 'team_rank.asc,player_rank.asc,name.asc';
+const STYLE = {'default':'0','default dynamic':'0','default static':'1','classic':'2',
+               'classic dynamic':'3','dynamic cross':'3','classic static':'4','static cross':'4'};
+const TRUE = ['yes','true','enabled','on'], FALSE = ['no','false','disabled','off'];
+const SKIP_DIRS = new Set(['ugc']);
+const MAX_FILE = 64 * 1024 * 1024;
+const BLOCKED_EXT = new Set(['.exe','.dll','.com','.scr','.msi','.bat','.cmd','.ps1','.psm1',
+  '.vbs','.vbe','.js','.jse','.wsf','.wsh','.hta','.lnk','.pif','.reg']);
+
+/* 准星参数友好名（对齐 exe 详情页的标签） */
+const XH_LABELS = [
+  ['cl_crosshairstyle','Style'], ['cl_crosshair_recoil','Follow Recoil'],
+  ['cl_crosshairdot','Dot'], ['cl_crosshair_length','Length (px)'],
+  ['cl_crosshair_thickness','Thickness (px)'], ['cl_crosshair_gap','Gap (px)'],
+  ['cl_crosshair_drawoutline','Outline'], ['cl_crosshaircolor_r','Red'],
+  ['cl_crosshaircolor_g','Green'], ['cl_crosshaircolor_b','Blue'],
+  ['cl_crosshaircolor_a','Opacity'], ['cl_crosshair_t','T Style'],
+  ['cl_crosshair_sniper_width','Sniper Width'],
+  ['cl_ironsight_usecrosshaircolor','Scope Dot Color'], ['cl_ironsight_dot_scale','Scope Dot Scale'],
+  ['cl_crosshair_dynamic_splitdist','Split Dist'],
+  ['cl_crosshair_dynamic_splitalpha_innermod','Inner Alpha'],
+  ['cl_crosshair_dynamic_splitalpha_outermod','Outer Alpha'],
+  ['cl_crosshair_dynamic_maxdist_splitratio','Split Ratio'],
+  ['cl_crosshair_dynamic_spread_limit','Spread Limit'],
+  ['cl_crosshair_screen_height','Screen Height'],
+];
+const VM_LABELS = [['viewmodel_fov','FOV'],['viewmodel_offset_x','Offset X'],
+                   ['viewmodel_offset_y','Offset Y'],['viewmodel_offset_z','Offset Z']];
+
+/* ═══════════ 状态 ═══════════ */
+let TOKEN = sessionStorage.getItem('c2_token') || '';
+let UID   = sessionStorage.getItem('c2_uid')   || '';
+let EMAIL = sessionStorage.getItem('c2_email') || '';
+let PAGE = 0, TOTAL = 0, ROWS = [], FAVS = new Set(), FAVMODE = false, PACKS = [];
+let COLS = 8, PAGE_SIZE = COLS * PAGE_ROWS;
+const FSA = !!(window.showDirectoryPicker && window.isSecureContext);
+
+const $ = id => document.getElementById(id);
+const authHdr = () => ({ apikey: ANON, Authorization: 'Bearer ' + (TOKEN || ANON) });
+const jsonHdr = () => ({ ...authHdr(), 'Content-Type': 'application/json' });
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const flag = cc => (cc && /^[A-Za-z]{2}$/.test(cc))
+  ? String.fromCodePoint(...[...cc.toUpperCase()].map(c => 0x1F1E6 + c.charCodeAt(0) - 65)) : '';
+
+function toast(msg, bad){
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast on' + (bad ? ' bad' : '');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => { t.className = 'toast' + (bad ? ' bad' : ''); }, 2600);
+}
+
+/* ═══════════ 工具 ═══════════ */
+async function sha256hex(data){
+  const buf = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+  const d = await crypto.subtle.digest('SHA-256', buf);
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2,'0')).join('');
+}
+function tsVer(){
+  const d = new Date(), p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+}
+async function errText(r){ return `HTTP ${r.status} ${(await r.text().catch(()=>'')).slice(0,240)}`; }
+
+async function verifySig(sha256, sigB64){
+  if (!sigB64) return null;
+  try{
+    const b64u = s => s.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    const key = await crypto.subtle.importKey('jwk',
+      { kty:'RSA', n: b64u(PUB_MODULUS), e:'AQAB', alg:'RS256', ext:true },
+      { name:'RSASSA-PKCS1-v1_5', hash:'SHA-256' }, false, ['verify']);
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key,
+      Uint8Array.from(atob(sigB64), c => c.charCodeAt(0)), new TextEncoder().encode(sha256));
+  }catch(e){ return false; }
+}
+
+/* ═══════════ 准星分享码（与 src/CrosshairCode.cs 逐字节一致，已用 6 位选手对拍） ═══════════ */
+const DICT = 'ABCDEFGHJKLMNOPQRSTUVWXYZabcdefhijkmnopqrstuvwxyz23456789';
+const STYLE_TABLE = [
+  ['Dynamic Cross'], ['Dynamic Circle'],
+  ['Dynamic Cross (Classic)','Dynamic Cross (Legacy)'],
+  ['Static Circle'], ['Static Cross'],
+  ['Dynamic Cross (Legacy/Shot Feedback)','Static Cross (Shot Feedback)'],
+  ['Dot Only'], ['Dynamic Quadrant','Dynamic Quad'],
+  ['Static Square'], ['Static Quadrant'],
+];
+const clampR = (v,min,max) => { if(!isFinite(v)) v = 0; v = Math.max(min, Math.min(max, v)); return v < 0 ? -Math.round(-v) : Math.round(v); };
+const scale100 = (v,min,max) => { if(!isFinite(v)) v = 0; const c = Math.min(Math.max(v,min),max); const x = 100*(c-min); return x < 0 ? -Math.round(-x) : Math.round(x); };
+const cnum = (cv,k,d) => { const s = cv[k]; if(s === undefined || s === null) return d;
+  const v = parseFloat(String(s).trim()); return isFinite(v) ? v : d; };
+const cyes = (cv,k) => { const s = cv[k]; if(!s) return false;
+  const t = String(s).trim().toLowerCase(); return t === 'yes' || t === 'true' || t === '1'; };
+function outlineOf(cv){
+  const s = cv['cl_crosshair_drawoutline']; if(!s) return 1;
+  switch(String(s).trim().toLowerCase()){
+    case 'no': case 'false': case '0': return 0;
+    case 'yes': case 'true': case '1': return 1;
+    case 'half': case '2': return 2;
+    default: return 1;
+  }
+}
+function styleOf(cv){
+  const s = cv['cl_crosshairstyle']; if(!s) return 7;
+  const key = String(s).trim().toLowerCase().replace(/ /g,'_');
+  for(let i = 0; i < STYLE_TABLE.length; i++)
+    for(const n of STYLE_TABLE[i]) if(n.toLowerCase().replace(/ /g,'_') === key) return i;
+  const d = parseFloat(String(s).trim());
+  return isFinite(d) ? clampR(d,0,31) : 7;
+}
+function encodeCrosshair(cv){
+  const style = styleOf(cv);
+  const gap = clampR(cnum(cv,'cl_crosshair_gap',4), -3840, 3840) & 0xFFFF;
+  const screenH = clampR(cnum(cv,'cl_crosshair_screen_height',1080), 240, 65535);
+  const packed = ((BigInt(clampR(cnum(cv,'cl_crosshair_dynamic_splitdist',3),0,127)))
+    | (BigInt(scale100(cnum(cv,'cl_crosshair_dynamic_splitalpha_innermod',0),0,1)) << 7n)
+    | (BigInt(scale100(cnum(cv,'cl_crosshair_dynamic_splitalpha_outermod',1),0.3,1)) << 14n)
+    | (BigInt(scale100(cnum(cv,'cl_crosshair_dynamic_maxdist_splitratio',1),0,1)) << 21n)
+    | (cyes(cv,'cl_ironsight_usecrosshaircolor') ? 0x10000000n : 0n)) & 0xFFFFFFFFn;
+
+  const b = new Uint8Array(32);
+  b[1] = 1;
+  b[2] = screenH & 255; b[3] = (screenH >> 8) & 255;
+  b[4] = ((31 & style) | (cyes(cv,'cl_crosshair_recoil') ? 32 : 0)
+        | (cyes(cv,'cl_crosshairdot') ? 64 : 0) | (cyes(cv,'cl_crosshair_t') ? 128 : 0)) & 255;
+  b[5]  = clampR(cnum(cv,'cl_crosshaircolor_r',0), 0, 255);
+  b[6]  = clampR(cnum(cv,'cl_crosshaircolor_g',255), 0, 255);
+  b[7]  = clampR(cnum(cv,'cl_crosshaircolor_b',0), 0, 255);
+  b[8]  = clampR(cnum(cv,'cl_crosshaircolor_a',255), 0, 255);
+  b[9]  = clampR(cnum(cv,'cl_crosshairoutline_r',0), 0, 255);
+  b[10] = clampR(cnum(cv,'cl_crosshairoutline_g',0), 0, 255);
+  b[11] = clampR(cnum(cv,'cl_crosshairoutline_b',0), 0, 255);
+  b[12] = clampR(cnum(cv,'cl_crosshairoutline_a', cnum(cv,'cl_crosshaircolor_a',255)), 0, 255);
+  b[13] = (clampR(cnum(cv,'cl_crosshair_thickness',2), 0, 32) | (clampR(outlineOf(cv),0,2) << 6)) & 255;
+  b[14] = gap & 255; b[15] = (gap >> 8) & 255;
+  b[16] = clampR(cnum(cv,'cl_crosshair_length',8), 0, 255);
+  b[17] = clampR(cnum(cv,'cl_crosshair_dynamic_spread_limit',255), 0, 255);
+  b[18] = Number(packed & 0xFFn); b[19] = Number((packed >> 8n) & 0xFFn);
+  b[20] = Number((packed >> 16n) & 0xFFn); b[21] = Number((packed >> 24n) & 0xFFn);
+  b[22] = clampR(cnum(cv,'cl_ironsight_dot_scale',1), 0.1, 2);
+
+  let sum = 0;
+  for(let i = 1; i < 32; i++) sum += b[i];
+  b[0] = sum & 255;
+
+  let n = 0n;
+  for(let i = 0; i < 32; i++) n = n * 256n + BigInt(b[i]);
+  let out = '';
+  for(let i = 0; i < 44; i++){ out += DICT[Number(n % 57n)]; n /= 57n; }
+  return 'CS' + out;
+}
+
+function cmdVal(k, raw){
+  const s = String(raw ?? '').trim();
+  if (k.toLowerCase() === 'cl_crosshairstyle' && STYLE[s.toLowerCase()] !== undefined) return STYLE[s.toLowerCase()];
+  if (TRUE.includes(s.toLowerCase())) return '1';
+  if (FALSE.includes(s.toLowerCase())) return '0';
+  return s;
+}
+const qv = t => /[\s"]/.test(t) ? '"' + t.replace(/"/g,'') + '"' : t;
+
+function crosshairSvg(cv){
+  const g = (k, d) => cv[k] !== undefined ? cv[k] : d;
+  const num = (k, d) => { const v = parseFloat(g(k, d)); return isFinite(v) ? v : d; };
+  const isYes = k => String(g(k, '')).toLowerCase() === 'yes';
+
+  const len = num('cl_crosshair_length', 5), thr = Math.max(1, num('cl_crosshair_thickness', 1));
+  const gap = num('cl_crosshair_gap', 0);
+  const R = num('cl_crosshaircolor_r', 0), G2 = num('cl_crosshaircolor_g', 255), B = num('cl_crosshaircolor_b', 0);
+  const A = num('cl_crosshaircolor_a', 255) / 255;
+  const dot = isYes('cl_crosshairdot'), tStyle = isYes('cl_crosshair_t'), outline = isYes('cl_crosshair_drawoutline');
+
+  const S = 3.4, L = Math.max(1, len * S), T = Math.max(1, thr * S), G = Math.max(0, gap * S);
+  const col = `rgba(${R|0},${G2|0},${B|0},${A.toFixed(2)})`;
+  const oc = `rgba(0,0,0,${(A * 0.6).toFixed(2)})`;
+  const SIZE = 96, c = SIZE / 2, half = T / 2, rects = [];
+
+  const bar = (x, y, w, h) => {
+    if (outline) rects.push(`<rect x="${x-1}" y="${y-1}" width="${w+2}" height="${h+2}" fill="${oc}"/>`);
+    rects.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${col}"/>`);
+  };
+  bar(c - half, c - G - L, T, L);
+  bar(c - half, c + G, T, L);
+  bar(c - G - L, c - half, L, T);
+  bar(c + G, c - half, L, T);
+  if (tStyle) rects.shift();
+  if (dot) bar(c - half, c - half, Math.max(1, T), Math.max(1, T));
+
+  return `<svg viewBox="0 0 ${SIZE} ${SIZE}" width="${SIZE}" height="${SIZE}" preserveAspectRatio="xMidYMid meet">${rects.join('')}</svg>`;
+}
+
+/* ═══════════ 登录 ═══════════ */
+async function doLogin(){
+  const email = $('gEmail').value.trim(), password = $('gPass').value;
+  if (!email || !password) { setMsg('gMsg', '填邮箱和密码', 'bad'); return; }
+  $('gLogin').disabled = true; setMsg('gMsg', '登录中…');
+  try{
+    const r = await fetch(`${SUPA}/auth/v1/token?grant_type=password`, {
+      method:'POST', headers: jsonHdr(), body: JSON.stringify({ email, password })
+    });
+    if (!r.ok) throw new Error(await errText(r));
+    const j = await r.json();
+    TOKEN = j.access_token; UID = j.user.id; EMAIL = j.user.email || email;
+    sessionStorage.setItem('c2_token', TOKEN);
+    sessionStorage.setItem('c2_uid', UID);
+    sessionStorage.setItem('c2_email', EMAIL);
+    enterApp();
+  }catch(e){
+    setMsg('gMsg', e.message, 'bad');
+  }finally{ $('gLogin').disabled = false; }
+}
+function setMsg(id, text, kind){ const el = $(id); el.textContent = text; el.className = 'msg' + (kind ? ' ' + kind : ''); }
+
+function doLogout(){
+  TOKEN = UID = EMAIL = '';
+  sessionStorage.removeItem('c2_token');
+  sessionStorage.removeItem('c2_uid');
+  sessionStorage.removeItem('c2_email');
+  $('gate').classList.remove('off');
+  $('gPass').value = '';
+  ROWS = []; FAVS = new Set(); PACKS = []; PAGE = 0; TOTAL = 0;
+  $('grid').innerHTML = ''; $('packs').innerHTML = '<div class="lock">加载中…</div>';
+  closeSheet();
+}
+
+function enterApp(){
+  $('gate').classList.add('off');
+  $('uEmail').textContent = EMAIL;
+  $('uAv').textContent = (EMAIL[0] || '?').toUpperCase();
+  loadFavs().then(loadPage);
+  loadPacks();
+}
+
+$('gLogin').onclick = doLogin;
+$('gPass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+$('gEmail').addEventListener('keydown', e => { if (e.key === 'Enter') $('gPass').focus(); });
+$('btnOut').onclick = () => { if (confirm('退出登录？')) doLogout(); };
+
+/* ═══════════ 视图切换 ═══════════ */
+document.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('main .view').forEach(v => v.classList.toggle('on', v.id === 'v-' + b.dataset.view));
+  document.body.dataset.v = b.dataset.view;
+});
+
+/* ═══════════ 环境检查 ═══════════ */
+(function env(){
+  const ico = v => v ? '<span style="color:var(--ok)">✓</span>' : '<span style="color:var(--bad)">✗</span>';
+  $('env').innerHTML = `${ico(FSA)} 文件夹读写　${ico(window.isSecureContext)} 安全上下文　`
+    + `${ico(typeof JSZip !== 'undefined')} JSZip　${ico(!!(window.crypto && crypto.subtle))} WebCrypto`;
+  if (!FSA) $('env').innerHTML += '<div class="tip warn" style="margin-top:10px">当前浏览器不能读写本地文件夹。'
+    + '需要 <b>Chrome / Edge 86+</b>，并且页面必须是 <b>https</b> 或 localhost —— 双击 file:// 打开不行。</div>';
+})();
+
+/* ═══════════ 收藏 ═══════════ */
+async function loadFavs(){
+  try{
+    const r = await fetch(`${SUPA}/rest/v1/favorites?select=slug&order=created_at.desc`, { headers: authHdr() });
+    if (!r.ok) return;
+    const rows = await r.json();
+    FAVS = new Set(rows.map(x => x.slug));
+  }catch(e){}
+}
+async function toggleFav(slug, btn){
+  const on = FAVS.has(slug);
+  try{
+    if (on){
+      const r = await fetch(`${SUPA}/rest/v1/favorites?slug=eq.${encodeURIComponent(slug)}`,
+        { method:'DELETE', headers: authHdr() });
+      if (!r.ok) throw new Error(await errText(r));
+      FAVS.delete(slug);
+    } else {
+      const r = await fetch(`${SUPA}/rest/v1/favorites`, {
+        method:'POST', headers: { ...jsonHdr(), Prefer:'return=minimal' },
+        body: JSON.stringify({ slug })
+      });
+      if (!r.ok && r.status !== 409) throw new Error(await errText(r));
+      FAVS.add(slug);
+    }
+    btn.classList.toggle('on', FAVS.has(slug));
+    btn.textContent = FAVS.has(slug) ? '★' : '☆';
+    if (FAVMODE) loadPage();
+  }catch(e){ toast('收藏失败：' + e.message, true); }
+}
+
+/* ═══════════ 选手列表 ═══════════ */
+// 实测当前网格有几列：auto-fill 下即使只有一个隐藏探针也能算出全部轨道
+function measureCols(){
+  const g = $('grid');
+  const had = !!g.firstElementChild;
+  if (!had) g.innerHTML = '<div style="visibility:hidden;height:0"></div>';
+  let n = 0;
+  try{
+    const tpl = (getComputedStyle(g).gridTemplateColumns || '').trim();
+    if (tpl && tpl !== 'none') n = tpl.split(/\s+/).filter(Boolean).length;
+  }catch(e){}
+  if (!had) g.innerHTML = '';
+  return n > 0 ? n : 8;
+}
+
+async function loadPage(){
+  COLS = measureCols();
+  PAGE_SIZE = COLS * PAGE_ROWS;
+  $('grid').innerHTML = '<div class="emptygrid">加载中…</div>';
+  try{
+    let url;
+    const kw = $('q').value.trim();
+    if (FAVMODE){
+      const list = [...FAVS];
+      if (!list.length){
+        ROWS = []; TOTAL = 0;
+        $('grid').innerHTML = '<div class="emptygrid">还没有收藏的选手<br><span style="font-size:12px">点卡片右上角的 ☆ 收藏</span></div>';
+        $('countMsg').textContent = ''; $('pageTxt').textContent = '';
+        return;
+      }
+      const inList = list.map(s => `"${s.replace(/"/g,'')}"`).join(',');
+      url = `${SUPA}/rest/v1/players?select=slug,name,team,country,avatar_url,real_name,team_rank,player_rank`
+          + `&slug=in.(${inList})&order=${SORT}&limit=${PAGE_SIZE}&offset=${PAGE*PAGE_SIZE}`;
+    } else {
+      url = `${SUPA}/rest/v1/players?select=slug,name,team,country,avatar_url,real_name,team_rank,player_rank`
+          + `&order=${SORT}&limit=${PAGE_SIZE}&offset=${PAGE*PAGE_SIZE}`;
+      if (kw){
+        const k = encodeURIComponent(kw);
+        url += `&or=(name.ilike.*${k}*,team.ilike.*${k}*,slug.ilike.*${k}*)`;
+      }
+    }
+
+    const r = await fetch(url, { headers: { ...authHdr(), Prefer:'count=exact' } });
+    if (r.status === 401) { doLogout(); return; }
+    if (!r.ok) throw new Error(await errText(r));
+    ROWS = await r.json();
+
+    // 总数在 Content-Range: 0-19/766
+    TOTAL = ROWS.length;
+    const cr = r.headers.get('content-range');
+    if (cr){
+      const i = cr.lastIndexOf('/');
+      if (i >= 0 && cr.slice(i+1) !== '*') TOTAL = parseInt(cr.slice(i+1), 10) || ROWS.length;
+    }
+    renderGrid();
+  }catch(e){
+    $('grid').innerHTML = `<div class="emptygrid" style="color:var(--bad)">${esc(e.message)}</div>`;
+  }
+}
+
+function renderGrid(){
+  if (!ROWS.length){
+    $('grid').innerHTML = '<div class="emptygrid">没有匹配的选手</div>';
+    $('countMsg').textContent = ''; $('pageTxt').textContent = '';
+    return;
+  }
+  $('grid').innerHTML = ROWS.map((p,i) => {
+    const fav = FAVS.has(p.slug);
+    return `<div class="pcard" data-slug="${esc(p.slug)}">
+      <button class="star ${fav ? 'on' : ''}" data-fav="${esc(p.slug)}">${fav ? '★' : '☆'}</button>
+      <div class="ava">${p.avatar_url
+        ? `<img src="${esc(p.avatar_url)}" loading="lazy" onerror="this.parentNode.innerHTML='<span class=ini>${esc((p.name||'?')[0])}</span>'">`
+        : `<span class="ini">${esc((p.name||'?')[0])}</span>`}</div>
+      <div class="pname">${esc(p.name || p.slug)}<span class="flag">${flag(p.country)}</span></div>
+      <div class="pteam">${esc(p.team || '')}</div>
+    </div>`;
+  }).join('');
+
+  $('grid').querySelectorAll('.pcard').forEach(el => el.onclick = e => {
+    if (e.target.closest('[data-fav]')) return;
+    openSheet(el.dataset.slug);
+  });
+  $('grid').querySelectorAll('[data-fav]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    toggleFav(b.dataset.fav, b);
+  });
+
+  const pages = Math.max(1, Math.ceil(TOTAL / PAGE_SIZE));
+  $('countMsg').textContent = FAVMODE ? `收藏 ${TOTAL} 位` : `共 ${TOTAL} 位选手`;
+  $('pageTxt').innerHTML = `第 <b>${PAGE + 1}</b> / ${pages} 页 · 共 ${TOTAL} 位`;
+  $('prev').disabled = PAGE <= 0;
+  $('next').disabled = PAGE >= pages - 1;
+}
+
+$('q').addEventListener('input', () => { PAGE = 0; clearTimeout(window._qh); window._qh = setTimeout(loadPage, 260); });
+$('prev').onclick = () => { if (PAGE > 0) { PAGE--; loadPage(); } };
+$('next').onclick = () => { if ((PAGE+1) * PAGE_SIZE < TOTAL) { PAGE++; loadPage(); } };
+$('tabAll').onclick = () => { FAVMODE = false; PAGE = 0; $('tabAll').classList.add('on'); $('tabFav').classList.remove('on'); loadPage(); };
+$('tabFav').onclick = () => { FAVMODE = true; PAGE = 0; $('tabFav').classList.add('on'); $('tabAll').classList.remove('on'); loadPage(); };
+
+/* ═══════════ 详情弹窗 ═══════════ */
+function closeSheet(){ $('sheet').classList.remove('on'); }
+$('sClose').onclick = closeSheet;
+$('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+
+async function openSheet(slug){
+  $('sheet').classList.add('on');
+  $('sName').textContent = '加载中…';
+  $('sSub').textContent = '';
+  $('sBody').innerHTML = '';
+  try{
+    const r = await fetch(`${SUPA}/rest/v1/players?select=*&slug=eq.${encodeURIComponent(slug)}&limit=1`, { headers: authHdr() });
+    if (!r.ok) throw new Error(await errText(r));
+    const rows = await r.json();
+    if (!rows.length) throw new Error('没找到这个选手');
+    renderSheet(rows[0]);
+  }catch(e){
+    $('sName').textContent = '出错了';
+    $('sBody').innerHTML = `<div class="tip warn">${esc(e.message)}</div>`;
+  }
+}
+
+function factHtml(list){
+  return list.map(([k, label]) => `<div class="fact"><label>${esc(label)}</label><b>${esc(String(k))}</b></div>`).join('');
+}
+
+function renderSheet(p){
+  const cv = p.convars_json || {};
+  const g = (k) => cv[k] !== undefined ? String(cv[k]) : '';
+  const pick = (defs) => defs.filter(([k]) => cv[k] !== undefined)
+                             .map(([k, label]) => [k === 'cl_crosshairstyle' ? g(k) : cmdVal(k, cv[k]), label]);
+
+  const xhFacts = pick(XH_LABELS);
+  const vmFacts = pick(VM_LABELS);
+
+  // Viewmodel 命令行（与 exe 的 ViewmodelCommand 一致）
+  const vmparts = VM_LABELS.filter(([k]) => cv[k] !== undefined).map(([k]) => `${k} ${String(cv[k]).trim()}`);
+  const vmCmd = vmparts.length ? vmparts.join('; ') + ';' : '';
+
+  const chCode = encodeCrosshair(cv);
+
+  const allKeys = Object.keys(cv).sort((a,b) => a.localeCompare(b));
+  const allCmd = allKeys.map(k => `${k} ${qv(cmdVal(k, cv[k]))}`).join('\r\n');
+  const cfgName = 'cs2opt_' + p.slug.replace(/[^a-z0-9_\-]/g,'_');
+
+  const vj = p.video_json || {}, vjKeys = Object.keys(vj);
+
+  $('sName').innerHTML = `${esc(p.name || p.slug)} <span style="font-size:15px">${flag(p.country)}</span>`;
+  $('sSub').textContent = [p.team, p.real_name].filter(Boolean).join(' · ') || '—';
+
+  $('sBody').innerHTML = `
+    <div class="sec">
+      <h3>Crosshair</h3>
+      <div class="xhrow">
+        <div class="xhbox">${crosshairSvg(cv)}</div>
+        <div class="xhnote">
+          复制下面的分享码，在游戏里「设置 → 游戏 → 准星 → 导入」粘贴即可。<br>
+          也可以直接复制全部控制台命令（${allKeys.length} 行）一次性套用。
+        </div>
+      </div>
+      <div class="facts">${factHtml(xhFacts)}</div>
+      <div class="codebox">
+        <code title="${esc(chCode)}">${esc(chCode)}</code>
+        <button class="btn sm" data-copy="${esc(chCode)}">Copy</button>
+      </div>
+    </div>
+
+    ${vmFacts.length ? `<div class="sec">
+      <h3>Viewmodel<span class="hintml">复制后粘进控制台，生效一次</span></h3>
+      <div class="facts">${factHtml(vmFacts)}</div>
+      <div class="codebox full">
+        <code>${esc(vmCmd)}</code>
+        <button class="btn sm" data-copy="${esc(vmCmd)}">Copy</button>
+      </div>
+    </div>` : ''}
+
+    ${vjKeys.length ? `<div class="sec">
+      <h3>Video<span class="hintml">控制台改不了，供游戏内手动照着设</span></h3>
+      <div class="facts">${vjKeys.sort().map(k => `<div class="fact"><label>${esc(k)}</label><b>${esc(String(vj[k]))}</b></div>`).join('')}</div>
+      <div class="tip">分辨率、显示模式和画质档位与显卡 / 显示器强相关，跨机器套用可能黑屏或拉伸异常。改之前先把 <code>cs2_video.txt</code> 备份一份。</div>
+    </div>` : ''}
+
+    <div class="sec">
+      <h3>全部命令<span class="hintml">${allKeys.length} 行 · 粘进控制台立即生效</span></h3>
+      <div class="codebox" style="margin-top:0;margin-bottom:10px">
+        <code style="color:var(--dim)">一键复制全部 convar，或下载成 cfg 文件</code>
+        <button class="btn sm pri" data-copy="${esc(allCmd)}">复制全部</button>
+        <button class="btn sm" id="btnDlCfg">下载 .cfg</button>
+      </div>
+      <pre>${esc(allCmd)}</pre>
+      <div class="tip">控制台命令是本次会话设置，下次进游戏会回到你自己存的值。想永久保留就用 <code>.cfg</code> 文件方式，放到 <code>730\\local\\cfg\\</code> 后执行 <code>exec ${esc(cfgName)}</code>。</div>
+    </div>`;
+
+  $('sBody').querySelectorAll('[data-copy]').forEach(b =>
+    b.onclick = () => copy(b.dataset.copy, '已复制'));
+  const dl = $('btnDlCfg');
+  if (dl) dl.onclick = () => {
+    const body = `// ${p.name||p.slug} (${p.team||'no team'}) - from prosettings.net\r\n`
+               + `// drop into <Steam>\\userdata\\<accountId>\\730\\local\\cfg\\${cfgName}.cfg\r\n`
+               + `// then in game console: exec ${cfgName}\r\n\r\n` + allCmd;
+    const blob = new Blob([body], { type:'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = cfgName + '.cfg';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    toast('已下载 ' + cfgName + '.cfg');
+  };
+}
+
+async function copy(text, okMsg){
+  try{
+    if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
+    else {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+    }
+    toast(okMsg || '已复制');
+  }catch(e){ toast('复制失败：' + e.message, true); }
+}
+
+/* ═══════════ 730：目录遍历 ═══════════ */
+async function collect(dirHandle, prefix, out, skipped){
+  for await (const [name, h] of dirHandle.entries()){
+    if (h.kind === 'directory'){
+      if (SKIP_DIRS.has(name.toLowerCase())) { skipped.push(prefix + name + '/ (目录)'); continue; }
+      await collect(h, prefix + name + '/', out, skipped);
+    } else {
+      const f = await h.getFile();
+      if (f.size > MAX_FILE) { skipped.push(`${prefix}${name} (${(f.size/1048576).toFixed(1)} MB)`); continue; }
+      out.push({ path: prefix + name, file: f });
+    }
+  }
+}
+function logTo(id, text){ const el = $(id); el.hidden = false; el.textContent = text; }
+function appendLog(id, s){ const el = $(id); el.hidden = false; el.textContent += s + '\n'; el.scrollTop = el.scrollHeight; }
+
+/* ═══════════ 730：上传 ═══════════ */
+$('btnUp').onclick = async () => {
+  if (!TOKEN) return;
+  $('upLog').hidden = false; $('upLog').textContent = '';
+  try{
+    const dir = await window.showDirectoryPicker({ mode:'read', id:'cs2opt-730' });
+    if (dir.name !== '730' && !confirm(`你选的是「${dir.name}」，不是「730」。\n选错了会传上去一堆没用的东西，继续吗？`)) return;
+    appendLog('upLog', `已选择：${dir.name}`);
+
+    const files = [], skipped = [];
+    await collect(dir, '', files, skipped);
+    if (!files.length) throw new Error('这个目录里没有文件');
+    appendLog('upLog', `待打包 ${files.length} 个文件，跳过 ${skipped.length} 项`);
+
+    const zip = new JSZip();
+    let total = 0;
+    for (const it of files){
+      const buf = new Uint8Array(await it.file.arrayBuffer());
+      zip.file(it.path, buf);
+      total += buf.length;
+    }
+    appendLog('upLog', `原始 ${(total/1024).toFixed(1)} KB，压缩中…`);
+    const bytes = await zip.generateAsync({ type:'uint8array', compression:'DEFLATE', compressionOptions:{ level:6 } });
+    appendLog('upLog', `压缩后 ${(bytes.length/1024).toFixed(1)} KB`);
+    if (bytes.length > 48 * 1024 * 1024) throw new Error('打包后超过 48 MB，Supabase 免费层单文件上限 50 MB');
+
+    const sha = await sha256hex(bytes);
+    const ver = tsVer();
+    const note = ($('note').value || '').trim() || ver;
+    const objPath = `${UID}/730/${(await sha256hex(note)).slice(0,24)}.zip`;
+    appendLog('upLog', `sha256 ${sha}\n备注「${note}」 版本 ${ver}\n上传中…`);
+
+    const up = await fetch(`${SUPA}/storage/v1/object/packs/${objPath}`, {
+      method:'POST',
+      headers: { ...authHdr(), 'Content-Type':'application/octet-stream', 'x-upsert':'true' },
+      body: bytes
+    });
+    if (!up.ok) throw new Error('Storage 上传失败：' + await errText(up));
+    appendLog('upLog', 'Storage 完成，写记录…');
+
+    const row = { user_id: UID, name:'730', version: ver, note, size_bytes: bytes.length,
+                  sha256: sha, sig: null, storage_path: objPath, is_public: false };
+    const q = `${SUPA}/rest/v1/packs?select=id&name=eq.730&note=eq.${encodeURIComponent(note)}&user_id=eq.${UID}&limit=1`;
+    const ex = await (await fetch(q, { headers: authHdr() })).json();
+    let r;
+    if (ex.length){
+      const f = { ...row }; delete f.user_id; delete f.name; delete f.note;
+      r = await fetch(`${SUPA}/rest/v1/packs?id=eq.${ex[0].id}`, { method:'PATCH', headers: jsonHdr(), body: JSON.stringify(f) });
+    } else {
+      r = await fetch(`${SUPA}/rest/v1/packs`, { method:'POST', headers: { ...jsonHdr(), Prefer:'return=minimal' }, body: JSON.stringify(row) });
+    }
+    if (!r.ok) throw new Error('写 packs 表失败：' + await errText(r));
+
+    appendLog('upLog', `\n✔ 上传完成：备注「${note}」 ${ver}  ${(bytes.length/1024).toFixed(1)} KB`);
+    if (skipped.length) appendLog('upLog', '跳过的项：\n  ' + skipped.slice(0,10).join('\n  ') + (skipped.length>10 ? '\n  …' : ''));
+    toast('上传完成');
+    loadPacks();
+  }catch(e){
+    appendLog('upLog', `\n✘ ${e.message}`);
+  }
+};
+
+/* ═══════════ 730：列表 ═══════════ */
+async function loadPacks(){
+  if (!TOKEN) return;
+  const url = `${SUPA}/rest/v1/packs`
+            + `?select=id,name,version,note,sha256,sig,storage_path,size_bytes,created_at`
+            + `&user_id=eq.${UID}&order=created_at.desc&limit=100`;
+  try{
+    const r = await fetch(url, { headers: authHdr() });
+    if (r.status === 401) { doLogout(); return; }
+    if (!r.ok) throw new Error(await errText(r));
+    PACKS = await r.json();
+    $('packsCount').textContent = `共 ${PACKS.length} 个`;
+    if (!PACKS.length) { $('packs').innerHTML = '<div class="lock">还没有上传过 730</div>'; return; }
+    $('packs').innerHTML = `<table><thead><tr>
+        <th>备注</th><th>版本</th><th>大小</th><th>时间</th><th style="text-align:right">操作</th>
+      </tr></thead><tbody>`
+      + PACKS.map((p,i) => `<tr>
+          <td class="note">${esc(p.note || '')}</td>
+          <td class="ver">${esc(p.version || '')}</td>
+          <td>${(p.size_bytes/1024).toFixed(1)} KB</td>
+          <td class="time">${esc((p.created_at||'').replace('T',' ').slice(0,16))}</td>
+          <td class="act">
+            <button class="btn sm" data-dl="${i}" ${FSA?'':'disabled'}>下载</button>
+            <button class="btn sm danger" data-rm="${i}">删除</button>
+          </td></tr>`).join('')
+      + '</tbody></table>';
+    $('packs').querySelectorAll('[data-dl]').forEach(b => b.onclick = () => applyPack(PACKS[+b.dataset.dl]));
+    $('packs').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => removePack(PACKS[+b.dataset.rm]));
+  }catch(e){
+    $('packs').innerHTML = `<div class="lock" style="color:var(--bad)">${esc(e.message)}</div>`;
+  }
+}
+$('btnList').onclick = loadPacks;
+
+/* ═══════════ 730：删除 ═══════════ */
+async function removePack(meta){
+  if (!meta) return;
+  if (!confirm(`删除云端版本「${meta.note}」？\n本地 730 不受影响，删了云端就没了。`)) return;
+  $('downLog').hidden = false;
+  try{
+    if (meta.storage_path)
+      await fetch(`${SUPA}/storage/v1/object/packs/${meta.storage_path}`, { method:'DELETE', headers: authHdr() });
+    const r = await fetch(`${SUPA}/rest/v1/packs?id=eq.${encodeURIComponent(meta.id)}`, { method:'DELETE', headers: authHdr() });
+    if (!r.ok) throw new Error(await errText(r));
+    logTo('downLog', `✔ 已删除「${meta.note}」`);
+    toast('已删除');
+    loadPacks();
+  }catch(e){ logTo('downLog', `✘ ${e.message}`); }
+}
+
+/* ═══════════ 730：下载并覆盖 ═══════════ */
+async function applyPack(meta){
+  if (!meta) return;
+  $('downLog').hidden = false; $('downLog').textContent = '';
+  try{
+    if (!confirm(`用「${meta.note}」（${meta.version}）覆盖本地 730。\n请确认 CS2 和 Steam 已经完全退出。\n继续吗？`)) return;
+
+    appendLog('downLog', '下载中…');
+    const r = await fetch(`${SUPA}/storage/v1/object/packs/${meta.storage_path}`, { headers: authHdr() });
+    if (!r.ok) throw new Error('下载失败：' + await errText(r));
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    appendLog('downLog', `下载完成 ${(bytes.length/1024).toFixed(1)} KB`);
+
+    const got = await sha256hex(bytes);
+    if (got !== meta.sha256) throw new Error(`sha256 不匹配，拒绝解压\n期望 ${meta.sha256}\n实际 ${got}`);
+    appendLog('downLog', 'sha256 校验通过');
+
+    const vs = await verifySig(meta.sha256, meta.sig);
+    if (vs === false) throw new Error('签名校验失败：这个包不是用本项目的私钥签的，拒绝解压');
+    appendLog('downLog', vs === null ? '包没签名，只校验了 sha256' : 'RSA 签名校验通过');
+
+    const zip = await JSZip.loadAsync(bytes);
+    const names = Object.keys(zip.files).filter(n => !zip.files[n].dir);
+    for (const n of names){
+      if (n.includes('..') || n.startsWith('/') || n.includes(':')) throw new Error('包含非法路径，整包拒绝：' + n);
+      const ext = (n.match(/\.[^.\/]+$/) || [''])[0].toLowerCase();
+      if (BLOCKED_EXT.has(ext)) throw new Error('包含可执行文件，整包拒绝：' + n);
+    }
+    appendLog('downLog', `包内 ${names.length} 个文件，选择目标 730 目录…`);
+
+    const dir = await window.showDirectoryPicker({ mode:'readwrite', id:'cs2opt-730' });
+    if (dir.name !== '730' && !confirm(`你选的是「${dir.name}」，不是「730」。\n文件会写进这个目录，继续吗？`)) return;
+
+    if ($('clean').checked){
+      appendLog('downLog', '清空中（保留 ugc）…');
+      const rm = [];
+      for await (const [name] of dir.entries()) if (name.toLowerCase() !== 'ugc') rm.push(name);
+      for (const n of rm){ try { await dir.removeEntry(n, { recursive:true }); } catch(e){} }
+      appendLog('downLog', `已清空 ${rm.length} 项`);
+    }
+
+    const stamp = new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
+    const bkRoot = `cs2opt_backup_${stamp}`;
+    let written = 0, backed = 0;
+
+    for (const n of names){
+      const parts = n.split('/');
+      const fileName = parts.pop();
+      let cur = dir;
+      for (const p of parts) cur = await cur.getDirectoryHandle(p, { create:true });
+
+      try{
+        const old = await cur.getFileHandle(fileName);
+        const oldFile = await old.getFile();
+        let bk = dir;
+        for (const p of [bkRoot, ...parts]) bk = await bk.getDirectoryHandle(p, { create:true });
+        const bh = await bk.getFileHandle(fileName, { create:true });
+        const bw = await bh.createWritable();
+        await bw.write(await oldFile.arrayBuffer());
+        await bw.close();
+        backed++;
+      }catch(e){ /* 原本不存在 */ }
+
+      const fh = await cur.getFileHandle(fileName, { create:true });
+      const w = await fh.createWritable();
+      await w.write(await zip.files[n].async('uint8array'));
+      await w.close();
+      written++;
+    }
+    appendLog('downLog', `\n✔ 覆盖完成：写入 ${written} 个文件，备份 ${backed} 个到 ${bkRoot}`);
+    appendLog('downLog', '重启 CS2 后生效。');
+    toast('覆盖完成');
+  }catch(e){
+    appendLog('downLog', `\n✘ ${e.message}`);
+  }
+}
+
+/* ═══════════ 启动 ═══════════ */
+// 窗口变宽/变窄导致列数变化时重算每页数量，回到第 1 页
+let _rz = null;
+window.addEventListener('resize', () => {
+  clearTimeout(_rz);
+  _rz = setTimeout(() => {
+    if (!TOKEN) return;
+    const n = measureCols();
+    if (n !== COLS){ PAGE = 0; loadPage(); }
+  }, 250);
+});
+
+if (TOKEN && UID) enterApp();
+else $('gEmail').focus();
+</script>
+</body>
+</html>
