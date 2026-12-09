@@ -272,6 +272,20 @@
   <!-- ── 730 ── -->
   <section class="view" id="v-p730">
     <div class="pane730">
+      <div class="card" id="targetCard">
+        <h2><span class="n">0</span>目标 730 目录</h2>
+        <p class="sub">选一次 Steam 安装目录（或者 <code>userdata</code>、某个账号的 <code>730</code>），网页会自己往下找到 730 并记住，以后打开不用再选。</p>
+        <div id="targetBox"><div class="lock">未连接</div></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn pri" id="btnPick">选择 Steam / userdata / 730 目录</button>
+          <button class="btn sm" id="btnDrop" hidden>重新连接</button>
+          <button class="btn sm danger" id="btnForget" hidden>断开</button>
+          <span class="hint" id="targetMsg"></span>
+        </div>
+        <div class="tip">也可以直接从资源管理器把 <code>userdata</code> 或 <code>730</code> 文件夹<b>拖到本页面</b>，一样能识别。
+          浏览器不允许网页读注册表，所以没法像 exe 那样完全自动 —— 但选一次根目录之后就是自动的。</div>
+      </div>
+
       <div class="card">
         <h2><span class="n">1</span>上传 730 到云端</h2>
         <p class="sub">上传会跳过 ugc 工坊缓存；单文件超过 64 MB 也会跳过。同备注 = 同一版本，会覆盖。</p>
@@ -280,7 +294,7 @@
           <button class="btn pri" id="btnUp">上传 730 到云端</button>
         </div>
         <pre id="upLog" hidden></pre>
-        <div class="tip">选的是 <code>userdata\&lt;账号ID&gt;\730</code> 这一层文件夹。</div>
+        <div class="tip">用的是上面「目标 730 目录」里已连接的那个文件夹。</div>
       </div>
       <div class="card">
         <h2><span class="n">2</span>云端 730 版本</h2>
@@ -833,6 +847,160 @@ async function copy(text, okMsg){
   }catch(e){ toast('复制失败：' + e.message, true); }
 }
 
+/* ═══════════ 730：目标目录（自动下钻 + 记忆） ═══════════ */
+let DIR = null, TARGET_LABEL = '', TARGET_TOP = null, CANDIDATES = [];
+
+const idb = () => new Promise((res, rej) => {
+  const r = indexedDB.open('cs2opt-dir', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('kv');
+  r.onsuccess = () => res(r.result);
+  r.onerror = () => rej(r.error);
+});
+async function idbGet(k){
+  try{ const db = await idb();
+    return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(k);
+      q.onsuccess = () => res(q.result); q.onerror = () => res(null); });
+  }catch(e){ return null; }
+}
+async function idbSet(k, v){
+  try{ const db = await idb();
+    await new Promise((res, rej) => { const q = db.transaction('kv','readwrite').objectStore('kv').put(v, k);
+      q.onsuccess = () => res(); q.onerror = () => rej(q.error); });
+  }catch(e){}
+}
+async function idbDel(k){
+  try{ const db = await idb();
+    await new Promise(res => { const q = db.transaction('kv','readwrite').objectStore('kv').delete(k);
+      q.onsuccess = () => res(); q.onerror = () => res(); });
+  }catch(e){}
+}
+
+async function hasDir(h, name){ try{ await h.getDirectoryHandle(name); return true; }catch(e){ return false; } }
+
+// 接受 Steam 根目录 / userdata / 某个账号目录 / 730 本身，统一往下找到 730
+async function resolveCandidates(top){
+  if (top.name === '730') return [{ account: '（直接选的 730）', dir: top, top }];
+
+  let ud = null;
+  if (top.name === 'userdata') ud = top;
+  else if (await hasDir(top, 'userdata')) ud = await top.getDirectoryHandle('userdata');
+
+  if (!ud){
+    if (await hasDir(top, '730')) return [{ account: top.name, dir: await top.getDirectoryHandle('730'), top }];
+    throw new Error('这个文件夹里既没有 userdata 也没有 730。请选 Steam 安装目录、userdata，或某个账号下的 730。');
+  }
+
+  const out = [];
+  for await (const [name, h] of ud.entries()){
+    if (h.kind !== 'directory') continue;
+    if (await hasDir(h, '730')) out.push({ account: name, dir: await h.getDirectoryHandle('730'), top });
+  }
+  if (!out.length) throw new Error('userdata 里没有一个账号带 730 —— 先用该账号进一次 CS2，让它把目录建出来。');
+  out.sort((a,b) => a.account.localeCompare(b.account));
+  return out;
+}
+
+async function connectTarget(top){
+  $('targetMsg').textContent = '正在查找 730…';
+  CANDIDATES = await resolveCandidates(top);
+  $('targetMsg').textContent = '';
+  if (CANDIDATES.length > 1){ renderTargetChoice(); return; }
+  setTarget(CANDIDATES[0]);
+}
+
+function setTarget(c){
+  DIR = c.dir; TARGET_LABEL = c.account; TARGET_TOP = c.top || TARGET_TOP;
+  renderTarget();
+}
+
+function renderTarget(){
+  $('btnForget').hidden = false;
+  $('btnDrop').hidden = true;
+  $('targetBox').innerHTML = `
+    <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
+      <span style="color:var(--ok);font-size:16px;line-height:1">●</span>
+      <b style="font-size:13.5px">730 已连接</b>
+      <span class="chip" style="background:#1e2431;border:1px solid #2b3346;color:var(--dim);
+        font-size:11.5px;padding:2px 9px;border-radius:99px">账号 ${esc(TARGET_LABEL)}</span>
+      <span class="hint">上传和下载都会直接用这个目录</span>
+    </div>`;
+}
+
+function renderTargetChoice(){
+  $('targetBox').innerHTML = `<div class="hint" style="margin-bottom:8px">发现 ${CANDIDATES.length} 个带 730 的账号，选一个：</div>`
+    + CANDIDATES.map((c,i) => `<button class="btn sm" data-acc="${i}">${esc(c.account)}</button>`).join('');
+  $('targetBox').querySelectorAll('[data-acc]').forEach(b =>
+    b.onclick = () => setTarget(CANDIDATES[+b.dataset.acc]));
+}
+
+async function ensurePerm(mode){
+  if (!DIR) return false;
+  try{
+    if (await DIR.queryPermission({ mode }) === 'granted') return true;
+    return await DIR.requestPermission({ mode }) === 'granted';
+  }catch(e){ return true; }   // 老浏览器没这两个方法就不拦
+}
+
+async function pickTarget(){
+  try{
+    const h = await window.showDirectoryPicker({ id:'cs2opt-root', mode:'readwrite' });
+    await connectTarget(h);
+    await idbSet('top', h);
+  }catch(e){
+    if (e.name !== 'AbortError') $('targetMsg').textContent = e.message;
+  }
+}
+
+async function restoreTarget(){
+  const saved = await idbGet('top');
+  if (!saved) return;
+  TARGET_TOP = saved;
+  try{
+    if (await saved.queryPermission({ mode:'read' }) === 'granted'){
+      await connectTarget(saved);
+    } else {
+      $('btnDrop').hidden = false;
+      $('targetMsg').textContent = '上次连过的目录还记着，点「重新连接」授权一次即可';
+    }
+  }catch(e){ $('btnDrop').hidden = false; }
+}
+
+$('btnPick').onclick = pickTarget;
+$('btnForget').onclick = async () => {
+  DIR = null; TARGET_LABEL = ''; TARGET_TOP = null; CANDIDATES = [];
+  await idbDel('top');
+  $('targetBox').innerHTML = '<div class="lock">未连接</div>';
+  $('btnForget').hidden = true; $('btnDrop').hidden = true;
+  $('targetMsg').textContent = '';
+};
+$('btnDrop').onclick = async () => {
+  if (!TARGET_TOP) return;
+  try{
+    const p = await TARGET_TOP.requestPermission({ mode:'readwrite' });
+    if (p === 'granted') await connectTarget(TARGET_TOP);
+    else $('targetMsg').textContent = '没有授权，重新选一次目录吧';
+  }catch(e){ $('targetMsg').textContent = e.message; }
+};
+
+// 把 userdata / 730 文件夹直接拖进页面
+['dragover','drop'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
+document.addEventListener('drop', async e => {
+  const items = e.dataTransfer && e.dataTransfer.items;
+  if (!items) return;
+  for (const it of items){
+    if (it.kind === 'file' && it.getAsFileSystemHandle){
+      try{
+        const h = await it.getAsFileSystemHandle();
+        if (h && h.kind === 'directory'){
+          await connectTarget(h);
+          await idbSet('top', h);
+          toast('已连接 ' + h.name);
+        }
+      }catch(err){ toast('识别拖进来的文件夹失败：' + err.message, true); }
+    }
+  }
+});
+
 /* ═══════════ 730：目录遍历 ═══════════ */
 async function collect(dirHandle, prefix, out, skipped){
   for await (const [name, h] of dirHandle.entries()){
@@ -854,9 +1022,10 @@ $('btnUp').onclick = async () => {
   if (!TOKEN) return;
   $('upLog').hidden = false; $('upLog').textContent = '';
   try{
-    const dir = await window.showDirectoryPicker({ mode:'read', id:'cs2opt-730' });
-    if (dir.name !== '730' && !confirm(`你选的是「${dir.name}」，不是「730」。\n选错了会传上去一堆没用的东西，继续吗？`)) return;
-    appendLog('upLog', `已选择：${dir.name}`);
+    if (!DIR) { toast('先在「目标 730 目录」里连接一次', true); return; }
+    if (!(await ensurePerm('read'))) throw new Error('没有读取权限，点「重新连接」授权一次');
+    const dir = DIR;
+    appendLog('upLog', `目标：730 · 账号 ${TARGET_LABEL}`);
 
     const files = [], skipped = [];
     await collect(dir, '', files, skipped);
@@ -989,10 +1158,12 @@ async function applyPack(meta){
       const ext = (n.match(/\.[^.\/]+$/) || [''])[0].toLowerCase();
       if (BLOCKED_EXT.has(ext)) throw new Error('包含可执行文件，整包拒绝：' + n);
     }
-    appendLog('downLog', `包内 ${names.length} 个文件，选择目标 730 目录…`);
+    appendLog('downLog', `包内 ${names.length} 个文件`);
 
-    const dir = await window.showDirectoryPicker({ mode:'readwrite', id:'cs2opt-730' });
-    if (dir.name !== '730' && !confirm(`你选的是「${dir.name}」，不是「730」。\n文件会写进这个目录，继续吗？`)) return;
+    if (!DIR) throw new Error('先在「目标 730 目录」里连接一次');
+    if (!(await ensurePerm('readwrite'))) throw new Error('没有写入权限，点「重新连接」授权一次');
+    const dir = DIR;
+    appendLog('downLog', `写入目标 730 · 账号 ${TARGET_LABEL}…`);
 
     if ($('clean').checked){
       appendLog('downLog', '清空中（保留 ugc）…');
@@ -1039,6 +1210,8 @@ async function applyPack(meta){
 }
 
 /* ═══════════ 启动 ═══════════ */
+restoreTarget();
+
 // 窗口变宽/变窄导致列数变化时重算每页数量，回到第 1 页
 let _rz = null;
 window.addEventListener('resize', () => {
