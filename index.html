@@ -294,7 +294,7 @@
           <button class="btn pri" id="btnUp">上传 730 到云端</button>
         </div>
         <pre id="upLog" hidden></pre>
-        <div class="tip">用的是上面「目标 730 目录」里已连接的那个文件夹。</div>
+        <div class="tip">用的是上面「目标 730 目录」里已连接的那个文件夹。<code>ugc</code> 工坊缓存和 <code>cs2opt_backup_*</code> 备份目录都会跳过。</div>
       </div>
       <div class="card">
         <h2><span class="n">2</span>云端 730 版本</h2>
@@ -306,7 +306,10 @@
         </div>
         <div id="packs"><div class="lock">加载中…</div></div>
         <pre id="downLog" hidden></pre>
-        <div class="tip warn">覆盖前请<b>完全退出 CS2 和 Steam</b>。网页没法检测游戏是否在运行。被覆盖的原文件会备份到 730 目录下的 <code>cs2opt_backup_时间戳</code>。</div>
+        <div class="tip warn">覆盖前请<b>完全退出 CS2 和 Steam</b>，网页没法检测游戏是否在运行。<br>
+          <b>勾了「先清空」</b>：先把整个 730（不含 ugc）全量备份到 <code>730\cs2opt_backup_年月日_时分秒_毫秒</code>，再清空再写。<br>
+          <b>没勾</b>：只把包内将要覆盖、且本地已有的那几个文件备份过去。<br>
+          备份目录不会被上传到云端，勾「先清空」也不会删掉以前的备份。</div>
       </div>
       <div class="card">
         <h2>环境检查</h2>
@@ -345,6 +348,7 @@ const STYLE = {'default':'0','default dynamic':'0','default static':'1','classic
                'classic dynamic':'3','dynamic cross':'3','classic static':'4','static cross':'4'};
 const TRUE = ['yes','true','enabled','on'], FALSE = ['no','false','disabled','off'];
 const SKIP_DIRS = new Set(['ugc']);
+const BACKUP_PREFIX = 'cs2opt_backup_';   // 覆盖前自动备份的目录，上传时要跳过、清空时要保留
 const MAX_FILE = 64 * 1024 * 1024;
 const BLOCKED_EXT = new Set(['.exe','.dll','.com','.scr','.msi','.bat','.cmd','.ps1','.psm1',
   '.vbs','.vbe','.js','.jse','.wsf','.wsh','.hta','.lnk','.pif','.reg']);
@@ -401,6 +405,12 @@ async function sha256hex(data){
 function tsVer(){
   const d = new Date(), p = n => String(n).padStart(2,'0');
   return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+}
+// 备份目录时间戳，本地时间（别用 toISOString —— 那是 UTC，会差 8 小时）
+function localStamp(){
+  const d = new Date(), p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_`
+       + `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}_${String(d.getMilliseconds()).padStart(3,'0')}`;
 }
 async function errText(r){ return `HTTP ${r.status} ${(await r.text().catch(()=>'')).slice(0,240)}`; }
 
@@ -1005,7 +1015,10 @@ document.addEventListener('drop', async e => {
 async function collect(dirHandle, prefix, out, skipped){
   for await (const [name, h] of dirHandle.entries()){
     if (h.kind === 'directory'){
-      if (SKIP_DIRS.has(name.toLowerCase())) { skipped.push(prefix + name + '/ (目录)'); continue; }
+      const low = name.toLowerCase();
+      if (SKIP_DIRS.has(low) || low.startsWith(BACKUP_PREFIX)) {
+        skipped.push(prefix + name + '/ (目录)'); continue;
+      }
       await collect(h, prefix + name + '/', out, skipped);
     } else {
       const f = await h.getFile();
@@ -1016,6 +1029,50 @@ async function collect(dirHandle, prefix, out, skipped){
 }
 function logTo(id, text){ const el = $(id); el.hidden = false; el.textContent = text; }
 function appendLog(id, s){ const el = $(id); el.hidden = false; el.textContent += s + '\n'; el.scrollTop = el.scrollHeight; }
+
+// 覆盖前的备份。full=true 全量备份整个 730（「先清空」时必须这样，否则清空后就没东西可备份了）；
+// 否则只备份包里会被覆盖、且本地确实存在的那些文件。
+async function makeBackup(dir, entries, full, bkRoot){
+  let count = 0;
+  const put = async (parts, fileName, file) => {
+    let bk = dir;
+    for (const p of [bkRoot, ...parts]) bk = await bk.getDirectoryHandle(p, { create:true });
+    const bh = await bk.getFileHandle(fileName, { create:true });
+    const w = await bh.createWritable();
+    await w.write(await file.arrayBuffer());
+    await w.close();
+    count++;
+  };
+
+  if (full){
+    const walk = async (h, parts) => {
+      for await (const [name, kid] of h.entries()){
+        const low = name.toLowerCase();
+        if (kid.kind === 'directory'){
+          if (low === 'ugc' || low.startsWith(BACKUP_PREFIX)) continue;
+          await walk(kid, [...parts, name]);
+        } else {
+          await put(parts, name, await kid.getFile());
+        }
+      }
+    };
+    await walk(dir, []);
+  } else {
+    for (const n of entries){
+      const parts = n.split('/');
+      const fileName = parts.pop();
+      let cur = dir, ok = true;
+      for (const p of parts){
+        try { cur = await cur.getDirectoryHandle(p); } catch(e){ ok = false; break; }
+      }
+      if (!ok) continue;
+      let fh;
+      try { fh = await cur.getFileHandle(fileName); } catch(e){ continue; }
+      await put(parts, fileName, await fh.getFile());
+    }
+  }
+  return count;
+}
 
 /* ═══════════ 730：上传 ═══════════ */
 $('btnUp').onclick = async () => {
@@ -1165,17 +1222,25 @@ async function applyPack(meta){
     const dir = DIR;
     appendLog('downLog', `写入目标 730 · 账号 ${TARGET_LABEL}…`);
 
-    if ($('clean').checked){
-      appendLog('downLog', '清空中（保留 ugc）…');
+    // 备份必须在清空之前做完：勾了「先清空」就全量备份，否则只备份会被覆盖的文件
+    const doClean = $('clean').checked;
+    const bkRoot = BACKUP_PREFIX + localStamp();
+    appendLog('downLog', doClean ? '先备份整个 730（跳过 ugc 与历史备份）…' : '备份将被覆盖的文件…');
+    const backed = await makeBackup(dir, names, doClean, bkRoot);
+    if (backed) appendLog('downLog', `已备份 ${backed} 个文件 → ${bkRoot}`);
+
+    if (doClean){
       const rm = [];
-      for await (const [name] of dir.entries()) if (name.toLowerCase() !== 'ugc') rm.push(name);
+      for await (const [name] of dir.entries()){
+        const low = name.toLowerCase();
+        if (low === 'ugc' || low.startsWith(BACKUP_PREFIX)) continue;
+        rm.push(name);
+      }
       for (const n of rm){ try { await dir.removeEntry(n, { recursive:true }); } catch(e){} }
-      appendLog('downLog', `已清空 ${rm.length} 项`);
+      appendLog('downLog', `已清空 ${rm.length} 项（ugc 和历史备份保留）`);
     }
 
-    const stamp = new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
-    const bkRoot = `cs2opt_backup_${stamp}`;
-    let written = 0, backed = 0;
+    let written = 0;
 
     for (const n of names){
       const parts = n.split('/');
@@ -1183,25 +1248,13 @@ async function applyPack(meta){
       let cur = dir;
       for (const p of parts) cur = await cur.getDirectoryHandle(p, { create:true });
 
-      try{
-        const old = await cur.getFileHandle(fileName);
-        const oldFile = await old.getFile();
-        let bk = dir;
-        for (const p of [bkRoot, ...parts]) bk = await bk.getDirectoryHandle(p, { create:true });
-        const bh = await bk.getFileHandle(fileName, { create:true });
-        const bw = await bh.createWritable();
-        await bw.write(await oldFile.arrayBuffer());
-        await bw.close();
-        backed++;
-      }catch(e){ /* 原本不存在 */ }
-
       const fh = await cur.getFileHandle(fileName, { create:true });
       const w = await fh.createWritable();
       await w.write(await zip.files[n].async('uint8array'));
       await w.close();
       written++;
     }
-    appendLog('downLog', `\n✔ 覆盖完成：写入 ${written} 个文件，备份 ${backed} 个到 ${bkRoot}`);
+    appendLog('downLog', `\n✔ 覆盖完成：写入 ${written} 个文件` + (backed ? `，原文件备份在 ${bkRoot}` : ''));
     appendLog('downLog', '重启 CS2 后生效。');
     toast('覆盖完成');
   }catch(e){
