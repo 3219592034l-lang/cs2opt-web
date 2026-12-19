@@ -282,8 +282,15 @@
           <button class="btn sm danger" id="btnForget" hidden>断开</button>
           <span class="hint" id="targetMsg"></span>
         </div>
+        <div class="row" style="margin-top:10px">
+          <input id="pathInput" type="text" placeholder="上次用的 730 路径，比如 D:\Steam\userdata\1240281137\730"
+                 style="flex:1;min-width:240px;margin:0">
+          <button class="btn sm" id="btnSavePath">保存到云端</button>
+          <button class="btn sm" id="btnCopyPath">复制路径</button>
+        </div>
+        <div class="hint" id="pathHint" style="margin-top:7px"></div>
         <div class="tip">也可以直接从资源管理器把 <code>userdata</code> 或 <code>730</code> 文件夹<b>拖到本页面</b>，一样能识别。
-          浏览器不允许网页读注册表，所以没法像 exe 那样完全自动 —— 但选一次根目录之后就是自动的。</div>
+          浏览器不允许网页读注册表、也不暴露选中目录的绝对路径，所以路径要你填一次存云端；之后每次点「选择目录」可以直接粘贴直达。</div>
       </div>
 
       <div class="card">
@@ -376,6 +383,7 @@ const VM_LABELS = [['viewmodel_fov','FOV'],['viewmodel_offset_x','Offset X'],
 let TOKEN = sessionStorage.getItem('c2_token') || '';
 let UID   = sessionStorage.getItem('c2_uid')   || '';
 let EMAIL = sessionStorage.getItem('c2_email') || '';
+let META = {}, CLOUD_PATH = '';          // user_metadata 里的 730 路径，跨机器/清盘都在
 let PAGE = 0, TOTAL = 0, ROWS = [], FAVS = new Set(), FAVMODE = false, PACKS = [];
 let COLS = 8, PAGE_SIZE = COLS * PAGE_ROWS;
 const FSA = !!(window.showDirectoryPicker && window.isSecureContext);
@@ -546,6 +554,8 @@ async function doLogin(){
     if (!r.ok) throw new Error(await errText(r));
     const j = await r.json();
     TOKEN = j.access_token; UID = j.user.id; EMAIL = j.user.email || email;
+    META = j.user.user_metadata || {};
+    CLOUD_PATH = META.last_730_path || '';
     sessionStorage.setItem('c2_token', TOKEN);
     sessionStorage.setItem('c2_uid', UID);
     sessionStorage.setItem('c2_email', EMAIL);
@@ -558,6 +568,7 @@ function setMsg(id, text, kind){ const el = $(id); el.textContent = text; el.cla
 
 function doLogout(){
   TOKEN = UID = EMAIL = '';
+  META = {}; CLOUD_PATH = '';
   sessionStorage.removeItem('c2_token');
   sessionStorage.removeItem('c2_uid');
   sessionStorage.removeItem('c2_email');
@@ -574,7 +585,58 @@ function enterApp(){
   $('uAv').textContent = (EMAIL[0] || '?').toUpperCase();
   loadFavs().then(loadPage);
   loadPacks();
+  loadUserMeta();
+  renderPath();
 }
+
+/* ═══════════ 云端记住的 730 路径（user_metadata） ═══════════ */
+// 浏览器出于安全不暴露选中目录的绝对路径，也不能按路径直接打开目录。
+// 所以路径只能让用户填一次、存到 Supabase 的 user_metadata（跟账号走，网吧换机/清盘都在），
+// 下次点「选择目录」时自动复制到剪贴板，在弹窗地址栏 Ctrl+V 回车直达。
+async function loadUserMeta(){
+  try{
+    const r = await fetch(`${SUPA}/auth/v1/user`, { headers: authHdr() });
+    if (!r.ok) return;
+    const u = await r.json();
+    META = u.user_metadata || {};
+    CLOUD_PATH = META.last_730_path || '';
+    renderPath();
+  }catch(e){}
+}
+
+async function saveCloudPath(p){
+  const data = { ...META, last_730_path: p };
+  const r = await fetch(`${SUPA}/auth/v1/user`, {
+    method:'PUT', headers: jsonHdr(), body: JSON.stringify({ data })
+  });
+  if (!r.ok) throw new Error((await errText(r)));
+  const u = await r.json();
+  META = u.user_metadata || data;
+  CLOUD_PATH = META.last_730_path || p;
+}
+
+function renderPath(){
+  const inp = $('pathInput');
+  if (inp && document.activeElement !== inp) inp.value = CLOUD_PATH || '';
+  const hint = $('pathHint');
+  if (!hint) return;
+  hint.innerHTML = CLOUD_PATH
+    ? `云端已存：<code style="color:#e2c08a">${esc(CLOUD_PATH)}</code> —— 点「选择目录」时路径会自动进剪贴板，在弹窗顶部地址栏 <b>Ctrl+V 回车</b>直达。`
+    : '把网吧的 730 路径存到云端（跟账号走，换机、清盘都不丢）；下次点「选择目录」时路径自动进剪贴板，在弹窗地址栏 Ctrl+V 回车直达。';
+}
+
+$('btnSavePath').onclick = async () => {
+  const p = $('pathInput').value.trim();
+  if (!p) { toast('先填一个路径', true); return; }
+  try{ await saveCloudPath(p); renderPath(); toast('已保存到云端'); }
+  catch(e){ toast('保存失败：' + e.message, true); }
+};
+$('btnCopyPath').onclick = async () => {
+  const p = $('pathInput').value.trim() || CLOUD_PATH;
+  if (!p) { toast('还没有路径，先填一个', true); return; }
+  try{ await navigator.clipboard.writeText(p); toast('路径已复制'); }
+  catch(e){ toast('复制失败：' + e.message, true); }
+};
 
 $('gLogin').onclick = doLogin;
 $('gPass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
@@ -947,6 +1009,8 @@ async function ensurePerm(mode){
 
 async function pickTarget(){
   try{
+    // 先把云端记住的路径塞进剪贴板，用户在选择器地址栏 Ctrl+V 回车就能直达
+    if (CLOUD_PATH) { try{ navigator.clipboard.writeText(CLOUD_PATH); }catch(e){} }
     const h = await window.showDirectoryPicker({ id:'cs2opt-root', mode:'readwrite' });
     await connectTarget(h);
     await idbSet('top', h);
